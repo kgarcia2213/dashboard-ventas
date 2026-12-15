@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard de Ventas</title>
+<meta name="description" content="Dashboard de ventas interactivo con datos ficticios: KPIs, tendencia mensual, categorías, regiones y vendedores.">
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f5f7;
+    --surface-1: #ffffff;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11,11,11,0.10);
+    --series-1: #257de0;
+    --series-prev: #a3a3a3;
+    --good: #006c10;
+    --bad: #c62f30;
+    --wash: rgba(37,125,224,0.08);
+    --hover: rgba(11,11,11,0.05);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255,255,255,0.10);
+    --series-1: #338ced;
+    --series-prev: #6b6b6b;
+    --good: #53c556;
+    --bad: #eb6263;
+    --wash: rgba(51,140,237,0.12);
+    --hover: rgba(255,255,255,0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text-primary);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 48px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  h1 { font-size: 24px; margin: 0 0 4px; font-weight: 650; letter-spacing: -0.01em; }
+  .sub { color: var(--text-secondary); margin: 0; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); margin-left: 6px; vertical-align: 2px; }
+  button, select {
+    white-space: nowrap; font: inherit; color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; cursor: pointer;
+  }
+  button:hover, select:hover { background: var(--hover); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 20px; }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+  .filters select { min-width: 150px; }
+  .filters .spacer { flex: 1; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .kpis { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
+  .kpi .label { color: var(--text-secondary); font-size: 13px; }
+  .kpi .value { font-size: 28px; font-weight: 650; margin: 4px 0 2px; }
+  .kpi.hero .value { font-size: 48px; line-height: 1.1; }
+  .delta { font-size: 13px; color: var(--text-secondary); }
+  .delta b { font-weight: 600; }
+  .delta .up { color: var(--good); }
+  .delta .down { color: var(--bad); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+  .card h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  .card .hint { font-size: 12px; color: var(--text-secondary); margin: 2px 0 0; }
+  .toggle-table { font-size: 12px; padding: 4px 8px; white-space: nowrap; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-secondary); margin: 4px 0 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .chart { position: relative; width: 100%; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart .lbl { fill: var(--text-primary); font-size: 12px; font-variant-numeric: normal; }
+  .chart .val { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .data-table { display: none; max-height: 300px; overflow: auto; }
+  .show-table .data-table { display: block; }
+  .show-table .chart, .show-table .legend { display: none; }
+  .share { display: inline-block; height: 6px; border-radius: 3px; background: var(--series-1); vertical-align: middle; margin-right: 8px; }
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 10; opacity: 0; transition: opacity .1s;
+    background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 140px;
+  }
+  .tooltip .t { font-weight: 600; margin-bottom: 4px; }
+  .tooltip .r { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+  .tooltip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+  .tooltip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  footer { color: var(--text-secondary); font-size: 12px; margin-top: 24px; }
+  @media (max-width: 860px) {
+    .kpis { grid-template-columns: 1fr 1fr; }
+    .kpi.hero { grid-column: 1 / -1; }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Dashboard de Ventas <span class="badge">datos ficticios</span></h1>
+      <p class="sub" id="subtitle">Tienda de ejemplo · ventas en pesos (MXN)</p>
+    </div>
+    <button id="theme" type="button" aria-label="Cambiar tema claro u oscuro">Tema oscuro</button>
+  </header>
+
+  <div class="filters" role="group" aria-label="Filtros">
+    <label>Año <select id="f-anio"></select></label>
+    <label>Región <select id="f-region"></select></label>
+    <label>Categoría <select id="f-cat"></select></label>
+    <div class="spacer"></div>
+    <button id="reset" type="button">Quitar filtros</button>
+    <button id="csv" type="button">Descargar CSV filtrado</button>
+  </div>
+
+  <section class="kpis" aria-label="Indicadores principales">
+    <div class="card kpi hero"><div class="label">Ventas totales</div><div class="value" id="k-ventas"></div><div class="delta" id="d-ventas"></div></div>
+    <div class="card kpi"><div class="label">Pedidos</div><div class="value" id="k-pedidos"></div><div class="delta" id="d-pedidos"></div></div>
+    <div class="card kpi"><div class="label">Unidades vendidas</div><div class="value" id="k-unidades"></div><div class="delta" id="d-unidades"></div></div>
+    <div class="card kpi"><div class="label">Ticket promedio</div><div class="value" id="k-ticket"></div><div class="delta" id="d-ticket"></div></div>
+  </section>
+
+  <section class="card" style="margin-bottom:16px" data-card="mes">
+    <div class="card-head">
+      <div><h2>Ventas por mes</h2><p class="hint" id="hint-mes"></p></div>
+      <button class="toggle-table" type="button">Ver tabla</button>
+    </div>
+    <div class="legend" id="legend-mes"></div>
+    <div class="chart" id="c-mes"></div>
+    <div class="data-table" id="t-mes"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" data-card="cat">
+      <div class="card-head"><div><h2>Ventas por categoría</h2><p class="hint">Monto vendido en el periodo</p></div><button class="toggle-table" type="button">Ver tabla</button></div>
+      <div class="chart" id="c-cat"></div>
+      <div class="data-table" id="t-cat"></div>
+    </section>
+    <section class="card" data-card="reg">
+      <div class="card-head"><div><h2>Ventas por región</h2><p class="hint">Monto vendido en el periodo</p></div><button class="toggle-table" type="button">Ver tabla</button></div>
+      <div class="chart" id="c-reg"></div>
+      <div class="data-table" id="t-reg"></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card">
+      <div class="card-head"><div><h2>Ranking de vendedores</h2><p class="hint">Ordenado por monto vendido</p></div></div>
+      <div id="t-vend"></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><h2>Top 5 productos</h2><p class="hint">Ordenado por monto vendido</p></div></div>
+      <div id="t-prod"></div>
+    </section>
+  </div>
+
+  <footer>Todos los datos son ficticios y se generaron con <code>scripts/generar_datos.py</code>. Hecho con HTML, CSS y JavaScript, sin librerías.</footer>
+</div>
+<div class="tooltip" id="tip" role="status" aria-live="polite"></div>
+
+<script src="data/ventas.js"></script>
+<script>
+(() => {
+  const MESES = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const fmtMoney = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
+  const fmtInt = new Intl.NumberFormat("es-MX");
+  const fmtCompact = v => v >= 1e6 ? "$" + (v / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 1 }) + " M"
+                        : v >= 1e3 ? "$" + Math.round(v / 1e3).toLocaleString("es-MX") + " mil" : "$" + Math.round(v);
+  const fmtPct = v => (v > 0 ? "+" : "") + (v * 100).toLocaleString("es-MX", { maximumFractionDigits: 1 }) + "%";
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // ---- Datos ----
+  const cols = window.VENTAS.columnas;
+  const ix = Object.fromEntries(cols.map((c, i) => [c, i]));
+  const rows = window.VENTAS.filas.map(r => ({
+    pedido: r[ix["Pedido"]], fecha: r[ix["Fecha"]], anio: +r[ix["Fecha"]].slice(0, 4), mes: +r[ix["Fecha"]].slice(5, 7) - 1,
+    region: r[ix["Región"]], vendedor: r[ix["Vendedor"]], categoria: r[ix["Categoría"]], producto: r[ix["Producto"]],
+    unidades: r[ix["Unidades"]], total: r[ix["Total"]], raw: r,
+  }));
+  const uniq = k => [...new Set(rows.map(r => r[k]))].sort();
+  const anios = uniq("anio").reverse();
+
+  // ---- Filtros ----
+  const $ = id => document.getElementById(id);
+  const fill = (sel, items, todas) => {
+    sel.innerHTML = (todas ? `<option value="">Todas</option>` : "") + items.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+  };
+  fill($("f-anio"), anios, false);
+  fill($("f-region"), uniq("region"), true);
+  fill($("f-cat"), uniq("categoria"), true);
+  const state = () => ({ anio: +$("f-anio").value, region: $("f-region").value, cat: $("f-cat").value });
+  const match = (r, s, anio) => r.anio === anio && (!s.region || r.region === s.region) && (!s.cat || r.categoria === s.cat);
+
+  const sum = (arr, k) => arr.reduce((a, r) => a + r[k], 0);
+  const groupSum = (arr, k) => {
+    const m = new Map();
+    arr.forEach(r => m.set(r[k], (m.get(r[k]) || 0) + r.total));
+    return [...m].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+  };
+
+  // ---- Tooltip ----
+  const tip = $("tip");
+  const showTip = (e, html) => {
+    tip.innerHTML = html; tip.style.opacity = 1;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = e.clientX + 14, y = e.clientY + 14;
+    if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+    if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  };
+  const hideTip = () => { tip.style.opacity = 0; };
+
+  const el = (tag, attrs, parent) => {
+    const n = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+  const niceMax = v => {
+    if (v <= 0) return 1;
+    const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
+    return ([1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].find(s => n <= s)) * p;
+  };
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  // ---- Gráfica de líneas: ventas por mes ----
+  function lineChart(container, series) {
+    container.innerHTML = "";
+    const W = container.clientWidth, H = 280, m = { t: 16, r: 64, b: 28, l: 64 };
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Ventas por mes" }, container);
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const max = niceMax(Math.max(...series.flatMap(s => s.values)) * 1.05);
+    const x = i => m.l + (iw * i) / 11, y = v => m.t + ih - (ih * v) / max;
+    for (let k = 0; k <= 4; k++) {
+      const v = (max * k) / 4;
+      el("line", { x1: m.l, x2: m.l + iw, y1: y(v), y2: y(v), stroke: k ? css("--grid") : css("--axis"), "stroke-width": 1 }, svg);
+      el("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = fmtCompact(v);
+    }
+    const paso = iw < 520 ? 2 : 1;
+    MESES.forEach((mm, i) => { if (i % paso) return; el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, svg).textContent = mm; });
+    // área solo para la serie actual
+    const cur = series[0];
+    const pts = s => s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+    el("polygon", { points: `${x(0)},${y(0)} ${pts(cur)} ${x(11)},${y(0)}`, fill: css("--wash") }, svg);
+    [...series].reverse().forEach(s => {
+      el("polyline", { points: pts(s), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    });
+    // etiqueta al final de cada serie (si no chocan)
+    const ends = series.map(s => ({ s, yy: y(s.values[11]) }));
+    const collide = ends.length > 1 && Math.abs(ends[0].yy - ends[1].yy) < 16;
+    ends.forEach(({ s, yy }, i) => {
+      el("circle", { cx: x(11), cy: yy, r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2 }, svg);
+      if (!collide || i === 0) el("text", { x: x(11) + 10, y: yy + 4, class: "lbl" }, svg).textContent = s.name;
+    });
+    // crosshair + tooltip
+    const cross = el("line", { y1: m.t, y2: m.t + ih, stroke: css("--axis"), "stroke-width": 1, opacity: 0 }, svg);
+    const dots = series.map(s => el("circle", { r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2, opacity: 0 }, svg));
+    const hit = el("rect", { x: m.l - 10, y: m.t, width: iw + 20, height: ih, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", e => {
+      const r = svg.getBoundingClientRect();
+      const px = ((e.clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(11, Math.round(((px - m.l) / iw) * 11)));
+      cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", 1);
+      dots.forEach((d, k) => { d.setAttribute("cx", x(i)); d.setAttribute("cy", y(series[k].values[i])); d.setAttribute("opacity", 1); });
+      let html = `<div class="t">${MESES[i]}</div>` + series.map(s => `<div class="r"><span><i style="background:${s.color}"></i>${s.name}</span><span>${fmtMoney.format(s.values[i])}</span></div>`).join("");
+      if (series.length > 1 && series[1].values[i]) html += `<div class="r"><span>Variación</span><span>${fmtPct(series[0].values[i] / series[1].values[i] - 1)}</span></div>`;
+      showTip(e, html);
+    });
+    hit.addEventListener("mouseleave", () => { hideTip(); cross.setAttribute("opacity", 0); dots.forEach(d => d.setAttribute("opacity", 0)); });
+  }
+
+  // ---- Barras horizontales (una sola serie) ----
+  function barChart(container, data, total) {
+    container.innerHTML = "";
+    const W = container.clientWidth, band = 40, m = { t: 4, r: 84, b: 4, l: 96 };
+    const H = m.t + m.b + band * data.length;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img" }, container);
+    const iw = W - m.l - m.r, max = Math.max(...data.map(d => d.value), 1);
+    const color = css("--series-1");
+    el("line", { x1: m.l, x2: m.l, y1: m.t, y2: H - m.b, stroke: css("--axis"), "stroke-width": 1 }, svg);
+    data.forEach((d, i) => {
+      const yc = m.t + band * i + band / 2, w = Math.max(2, (iw * d.value) / max), h = 22, r = Math.min(4, w / 2);
+      const g = el("g", {}, svg);
+      el("rect", { x: 0, y: yc - band / 2, width: W, height: band, fill: "transparent" }, g);
+      // barra con extremo redondeado (4px) y base recta
+      el("path", { d: `M${m.l},${yc - h / 2} h${w - r} a${r},${r} 0 0 1 ${r},${r} v${h - 2 * r} a${r},${r} 0 0 1 ${-r},${r} h${-(w - r)} Z`, fill: color }, g);
+      el("text", { x: m.l - 10, y: yc + 4, "text-anchor": "end", class: "lbl" }, g).textContent = d.name;
+      el("text", { x: m.l + w + 8, y: yc + 4, class: "val" }, g).textContent = fmtCompact(d.value);
+      g.addEventListener("mousemove", e => showTip(e, `<div class="t">${esc(d.name)}</div><div class="r"><span>Ventas</span><span>${fmtMoney.format(d.value)}</span></div><div class="r"><span>Participación</span><span>${((d.value / total) * 100).toFixed(1)}%</span></div>`));
+      g.addEventListener("mouseleave", hideTip);
+    });
+  }
+
+  const table = (headers, body) => `<table><thead><tr>${headers.map(h => `<th class="${h.num ? "num" : ""}">${h.t}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${r.map((c, i) => `<td class="${headers[i].num ? "num" : ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const delta = (cur, prev, anioPrev) => {
+    if (!prev) return `<span>Sin datos del año anterior</span>`;
+    const d = cur / prev - 1;
+    return `<b class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${fmtPct(d)}</b> vs ${anioPrev}`;
+  };
+
+  let current = [];
+  function render() {
+    const s = state();
+    current = rows.filter(r => match(r, s, s.anio));
+    const prev = rows.filter(r => match(r, s, s.anio - 1));
+    const ventas = sum(current, "total"), pv = sum(prev, "total");
+    const unidades = sum(current, "unidades"), pu = sum(prev, "unidades");
+    const pedidos = current.length, pp = prev.length;
+    const ticket = pedidos ? ventas / pedidos : 0, pt = pp ? pv / pp : 0;
+
+    $("k-ventas").textContent = fmtMoney.format(ventas);
+    $("k-pedidos").textContent = fmtInt.format(pedidos);
+    $("k-unidades").textContent = fmtInt.format(unidades);
+    $("k-ticket").textContent = fmtMoney.format(ticket);
+    $("d-ventas").innerHTML = delta(ventas, pv, s.anio - 1);
+    $("d-pedidos").innerHTML = delta(pedidos, pp, s.anio - 1);
+    $("d-unidades").innerHTML = delta(unidades, pu, s.anio - 1);
+    $("d-ticket").innerHTML = delta(ticket, pt, s.anio - 1);
+    $("subtitle").textContent = `Tienda de ejemplo · ventas en pesos (MXN) · ${s.anio}` + (s.region ? ` · ${s.region}` : "") + (s.cat ? ` · ${s.cat}` : "");
+
+    // Mensual
+    const porMes = arr => { const v = Array(12).fill(0); arr.forEach(r => v[r.mes] += r.total); return v; };
+    const series = [{ name: String(s.anio), values: porMes(current), color: css("--series-1") }];
+    if (prev.length) series.push({ name: String(s.anio - 1), values: porMes(prev), color: css("--series-prev") });
+    $("hint-mes").textContent = prev.length ? `${s.anio} comparado con ${s.anio - 1}` : `${s.anio}`;
+    $("legend-mes").innerHTML = series.length > 1 ? series.map(x => `<span><i style="background:${x.color}"></i>${x.name}</span>`).join("") : "";
+    lineChart($("c-mes"), series);
+    $("t-mes").innerHTML = table(
+      [{ t: "Mes" }, ...series.map(x => ({ t: x.name, num: true })), ...(series.length > 1 ? [{ t: "Variación", num: true }] : [])],
+      MESES.map((mm, i) => [mm, ...series.map(x => fmtMoney.format(x.values[i])), ...(series.length > 1 ? [series[1].values[i] ? fmtPct(series[0].values[i] / series[1].values[i] - 1) : "—"] : [])])
+    );
+
+    // Categoría y región
+    [["cat", "categoria", "Categoría"], ["reg", "region", "Región"]].forEach(([id, key, label]) => {
+      const data = groupSum(current, key);
+      barChart($("c-" + id), data, ventas);
+      $("t-" + id).innerHTML = table([{ t: label }, { t: "Ventas", num: true }, { t: "Participación", num: true }],
+        data.map(d => [esc(d.name), fmtMoney.format(d.value), ((d.value / ventas) * 100).toFixed(1) + "%"]));
+    });
+
+    // Vendedores
+    const vend = groupSum(current, "vendedor");
+    const vmax = vend.length ? vend[0].value : 1;
+    const pedidosPor = k => { const m = new Map(); current.forEach(r => m.set(r[k], (m.get(r[k]) || 0) + 1)); return m; };
+    const pv2 = pedidosPor("vendedor");
+    $("t-vend").innerHTML = table([{ t: "#" }, { t: "Vendedor" }, { t: "Pedidos", num: true }, { t: "Ventas", num: true }],
+      vend.map((d, i) => [i + 1, `<span class="share" style="width:${Math.round((d.value / vmax) * 60)}px"></span>${esc(d.name)}`, fmtInt.format(pv2.get(d.name)), fmtMoney.format(d.value)]));
+
+    // Productos
+    const uPor = new Map(); current.forEach(r => uPor.set(r.producto, (uPor.get(r.producto) || 0) + r.unidades));
+    $("t-prod").innerHTML = table([{ t: "Producto" }, { t: "Unidades", num: true }, { t: "Ventas", num: true }, { t: "% del total", num: true }],
+      groupSum(current, "producto").slice(0, 5).map(d => [esc(d.name), fmtInt.format(uPor.get(d.name)), fmtMoney.format(d.value), ((d.value / ventas) * 100).toFixed(1) + "%"]));
+  }
+
+  // ---- Eventos ----
+  ["f-anio", "f-region", "f-cat"].forEach(id => $(id).addEventListener("change", render));
+  $("reset").addEventListener("click", () => { $("f-anio").value = anios[0]; $("f-region").value = ""; $("f-cat").value = ""; render(); });
+  document.querySelectorAll(".toggle-table").forEach(b => b.addEventListener("click", () => {
+    const card = b.closest(".card"); const on = card.classList.toggle("show-table");
+    b.textContent = on ? "Ver gráfica" : "Ver tabla";
+  }));
+  $("csv").addEventListener("click", () => {
+    const q = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v;
+    const csv = "﻿" + [cols.join(","), ...current.map(r => r.raw.map(q).join(","))].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `ventas_${state().anio}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  });
+  const setTheme = t => {
+    document.documentElement.dataset.theme = t;
+    $("theme").textContent = t === "dark" ? "Tema claro" : "Tema oscuro";
+    try { localStorage.setItem("tema", t); } catch (e) {}
+    render();
+  };
+  $("theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 120); });
+
+  let saved = null; try { saved = localStorage.getItem("tema"); } catch (e) {}
+  setTheme(saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+</body>
+</html>
